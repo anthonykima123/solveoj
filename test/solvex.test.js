@@ -365,3 +365,19 @@ test('Qwen retries truncated feedback and omits the observed code correction', a
     message: { content: '{"status":"no_error_found","reason":"끝값이 포함됩니다."}' } }] }));
   assert.deepEqual(await clean(input), { status: 'no_error_found', location: '', reason: '끝값이 포함됩니다.' });
 });
+
+test('Qwen recovers from a provider rejecting the strict response format', async () => {
+  const { qwenReview } = require('../solvex/qwen-review');
+  const subjects = [];
+  const qwen = qwenReview({ QWEN_FREE_REVIEW_ENABLED: 'true', CLOUDFLARE_WORKERS_FREE_CONFIRMED: 'true',
+    CLOUDFLARE_ACCOUNT_ID: 'a'.repeat(32), CLOUDFLARE_API_TOKEN: 'test' }, async (_, config) => {
+    const body = JSON.parse(config.body);
+    subjects.push(body.messages.map(message => message.role));
+    if (body.response_format) return new Response('{}', { status: 400 });
+    return Response.json({ choices: [{ finish_reason: 'stop',
+      message: { content: 'STATUS: no_error_found\nLOCATION: -\nREASON: 양쪽 끝값을 모두 포함한다.' } }] });
+  });
+  assert.deepEqual(await qwen({ kind: 'code', problem: '양 끝을 포함', answer: 'sum(range(a,b+1))' }),
+    { status: 'no_error_found', location: '', reason: '양쪽 끝값을 모두 포함한다.' });
+  assert.deepEqual(subjects, [['system', 'user'], ['system', 'user']]);
+});
