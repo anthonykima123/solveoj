@@ -346,7 +346,8 @@ test('Qwen retries truncated feedback and omits the observed code correction', a
   const input = { kind: 'code', problem: '양 끝을 모두 포함한 합', answer: 'sum(range(a,b))' };
   const attempts = [];
   const review = qwenReview(env, async (_, options) => {
-    attempts.push(JSON.parse(options.body).reasoning_effort);
+    const body = JSON.parse(options.body);
+    attempts.push([body.reasoning_effort, Boolean(body.response_format)]);
     return attempts.length === 1
       ? Response.json({ choices: [{ finish_reason: 'length' }] })
       : Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
@@ -354,7 +355,12 @@ test('Qwen retries truncated feedback and omits the observed code correction', a
       }) } }] });
   });
   assert.deepEqual(await review(input), { status: 'error', location: '2행 range(a,b)', reason: 'range(a,b)는 b를 포함하지 않는다.' });
-  assert.deepEqual(attempts, ['medium', 'low']);
+  assert.deepEqual(attempts, [['medium', true], ['low', false]]);
+  let plainCalls = 0;
+  const plain = qwenReview(env, async () => Response.json({ choices: [++plainCalls === 1
+    ? { finish_reason: 'stop', message: { content: 'invalid' } }
+    : { finish_reason: 'stop', message: { content: 'STATUS: no_error_found\nLOCATION:\nREASON: 끝값이 포함됩니다.' } }] }));
+  assert.deepEqual(await plain(input), { status: 'no_error_found', location: '', reason: '끝값이 포함됩니다.' });
   const clean = qwenReview(env, async () => Response.json({ choices: [{ finish_reason: 'stop',
     message: { content: '{"status":"no_error_found","reason":"끝값이 포함됩니다."}' } }] }));
   assert.deepEqual(await clean(input), { status: 'no_error_found', location: '', reason: '끝값이 포함됩니다.' });
