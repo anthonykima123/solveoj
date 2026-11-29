@@ -30,6 +30,7 @@ const errors = {
   provider_quota: 'AI 서비스 사용량 한도에 도달했습니다. 나중에 다시 시도해 주세요.',
   provider_config: 'AI 서버 연결 설정을 확인해야 합니다. 운영자에게 요청 번호를 전달해 주세요.',
   provider_refusal: '이 입력은 분석할 수 없습니다. 올림피아드 문제와 풀이만 포함해 다시 시도해 주세요.',
+  provider_invalid_response: 'Qwen 응답이 잘렸거나 형식을 확인할 수 없었습니다. 잠시 후 다시 시도해 주세요.',
   provider_timeout: 'AI 응답 시간이 초과됐습니다. 풀이를 조금 줄여 다시 시도해 주세요.',
   failed: '분석에 실패했습니다. 잠시 후 다시 시도해 주세요.'
 };

@@ -338,3 +338,24 @@ test('server Qwen supports math and code with consent and a shared quota', async
     assert.deepEqual(reservations[0][1], reservations[1][1]);
   } finally { await new Promise(resolve => listener.close(resolve)); }
 });
+
+test('Qwen retries truncated feedback and omits the observed code correction', async () => {
+  const { qwenReview } = require('../solvex/qwen-review');
+  const env = { QWEN_FREE_REVIEW_ENABLED: 'true', CLOUDFLARE_WORKERS_FREE_CONFIRMED: 'true',
+    CLOUDFLARE_ACCOUNT_ID: 'b'.repeat(32), CLOUDFLARE_API_TOKEN: 'test' };
+  const input = { kind: 'code', problem: '양 끝을 모두 포함한 합', answer: 'sum(range(a,b))' };
+  const attempts = [];
+  const review = qwenReview(env, async (_, options) => {
+    attempts.push(JSON.parse(options.body).reasoning_effort);
+    return attempts.length === 1
+      ? Response.json({ choices: [{ finish_reason: 'length' }] })
+      : Response.json({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+        status: 'error', location: '2행 range(a,b)', reason: 'range(a,b)는 b를 포함하지 않는다. b+1이어야 한다.'
+      }) } }] });
+  });
+  assert.deepEqual(await review(input), { status: 'error', location: '2행 range(a,b)', reason: 'range(a,b)는 b를 포함하지 않는다.' });
+  assert.deepEqual(attempts, ['medium', 'low']);
+  const clean = qwenReview(env, async () => Response.json({ choices: [{ finish_reason: 'stop',
+    message: { content: '{"status":"no_error_found","reason":"끝값이 포함됩니다."}' } }] }));
+  assert.deepEqual(await clean(input), { status: 'no_error_found', location: '', reason: '끝값이 포함됩니다.' });
+});
