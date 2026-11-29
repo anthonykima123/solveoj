@@ -1,5 +1,6 @@
 const { Pool } = require('pg');
 const { randomUUID } = require('node:crypto');
+const PgSessionStore = require('connect-pg-simple')(require('express-session'));
 
 function createStore(connectionString) {
   if (!connectionString) return null;
@@ -20,7 +21,10 @@ function createStore(connectionString) {
     );
   `);
   return {
-    init, close: () => pool.end(), ping: () => pool.query('SELECT 1'),
+    init, close: () => pool.end(),
+    sessionStore: () => new PgSessionStore({ pool, tableName: 'solvex_sessions', createTableIfMissing: true,
+      errorLog: () => console.error(JSON.stringify({ event: 'solvex_session_store_error' })) }),
+    ping: () => pool.query('SELECT 1'),
     async getHint(problem, fingerprint) {
       const { rows: [entry] } = await pool.query('SELECT hint FROM solvex_problem_hints WHERE problem_id=$1 AND fingerprint=$2', [problem, fingerprint]);
       return entry?.hint;

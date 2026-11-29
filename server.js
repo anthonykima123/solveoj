@@ -28,6 +28,7 @@ if (production && (!process.env.DATABASE_URL || (process.env.SESSION_SECRET || '
 }
 const baseUrl = new URL(process.env.APP_BASE_URL || process.env.RENDER_EXTERNAL_URL || 'http://localhost:' + PORT).origin;
 const reviewStore = createStore(process.env.DATABASE_URL);
+const sessionStore = production ? reviewStore.sessionStore() : undefined;
 
 app.set('trust proxy', production ? 1 : false);
 app.disable('x-powered-by');
@@ -62,6 +63,7 @@ app.use((req, res, next) => {
 });
 
 app.use(session({
+  store: sessionStore,
   secret: process.env.SESSION_SECRET || randomBytes(32).toString('hex'),
   resave: false,
   saveUninitialized: false,
@@ -195,6 +197,7 @@ async function start() {
     process.once(signal, () => {
       setTimeout(() => process.exit(1), 30000).unref();
       server.close(async () => {
+        await sessionStore?.close().catch(() => {});
         await reviewStore?.close().catch(() => {});
         process.exit(0);
       });
