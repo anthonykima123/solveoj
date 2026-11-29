@@ -287,3 +287,54 @@ test('recognizes example-only reasoning for the consecutive product proof withou
   assert.equal(verifyConsecutiveProductProof({ kind: 'math', problem: '모든 정수 n에 대해 n(n+1)은 짝수임을 증명하시오.',
     answer: 'n=1일 때 2이다. n=2일 때 6이다. 따라서 모든 정수에서 성립한다.' })?.where, '마지막 결론');
 });
+
+test('server Qwen supports math and code with consent and a shared quota', async () => {
+  const configured = express();
+  configured.set('views', join(__dirname, '..', 'views'));
+  configured.set('view engine', 'ejs');
+  configured.use(express.urlencoded({ extended: false }));
+  configured.use((req, res, next) => {
+    req.session = { user: { id: 9, username: 'tester' }, solvexToken: 'qwen-form' };
+    Object.assign(res.locals, { currentUser: req.session.user, isAdmin: false, isSuperAdmin: false });
+    next();
+  });
+  const reservations = [];
+  const store = {
+    async reserve(_owner, kind, _digest, limits) {
+      reservations.push([kind, limits]);
+      return { id: randomUUID() };
+    },
+    async finish() {}
+  };
+  const providerKinds = [];
+  configured.use(createRouter({ store, db: {}, baseUrl: 'https://solvex.example.test',
+    env: { QWEN_FREE_REVIEW_ENABLED: 'true', CLOUDFLARE_WORKERS_FREE_CONFIRMED: 'true',
+      CLOUDFLARE_ACCOUNT_ID: 'b'.repeat(32), CLOUDFLARE_API_TOKEN: 'test-only' },
+    async providerRequest(_url, options) {
+      const request = JSON.parse(options.body);
+      assert.equal(request.model, '@cf/qwen/qwen3.8-27b');
+      providerKinds.push(JSON.parse(request.messages[1].content).kind);
+      return Response.json({ choices: [{ finish_reason: 'stop',
+        message: { content: '{"status":"error","location":"마지막 줄","reason":"근거가 부족합니다."}' } }] });
+    } }));
+  const listener = configured.listen(0, '127.0.0.1');
+  await once(listener, 'listening');
+  const host = 'http://127.0.0.1:' + listener.address().port;
+  try {
+    for (const kind of ['code', 'math']) {
+      const url = host + '/lens/' + kind + '/qwen';
+      const page = await fetch(url);
+      assert.equal(page.status, 200);
+      assert.match(await page.text(), new RegExp('action="/lens/' + kind + '/qwen"'));
+      const send = consent => fetch(url, { method: 'POST', headers: { Accept: 'application/json' },
+        body: new URLSearchParams({ problem: '문제', answer: '입력', csrf: 'qwen-form', consent }) });
+      assert.equal((await send('')).status, 400);
+      const response = await send('cloudflare');
+      assert.equal(response.status, 200);
+      assert.equal((await response.json()).result.location, '마지막 줄');
+    }
+    assert.deepEqual(providerKinds, ['code', 'math']);
+    assert.deepEqual(reservations.map(([kind]) => kind), ['code-qwen', 'math-qwen']);
+    assert.deepEqual(reservations[0][1], reservations[1][1]);
+  } finally { await new Promise(resolve => listener.close(resolve)); }
+});

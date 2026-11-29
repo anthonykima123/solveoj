@@ -26,7 +26,7 @@
       const response = await fetch(form.action, { method: 'POST', body: data, headers: { Accept: 'application/json' } });
       if (response.redirected || response.status === 403) {
         status.replaceChildren('로그인하거나 페이지를 새로고침한 뒤 다시 시도해 주세요. ',
-          Object.assign(line('a', '로그인'), { href: '/login?next=%2Flens%2Fmath%2Fqwen' }));
+          Object.assign(line('a', '로그인'), { href: '/login?next=' + encodeURIComponent(new URL(form.action).pathname) }));
         return;
       }
       if (!response.headers.get('content-type')?.includes('application/json')) throw new Error('unexpected_response');

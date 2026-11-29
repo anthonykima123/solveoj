@@ -1,12 +1,13 @@
-<%- include('head', { title: '수학 풀이 논리 검토', canonical: '/lens/math/qwen' }) %>
-<section class="sx-page"><h1>수학 풀이 논리 검토</h1><p>풀이에서 논리적 오류가 시작된 위치와 이유를 확인합니다.</p></section>
+<% const code = kind === 'code'; const route = '/lens/' + kind + '/qwen'; const title = code ? '코드 논리 검토' : '수학 풀이 논리 검토'; %>
+<%- include('head', { title, canonical: route }) %>
+<section class="sx-page"><h1><%= title %></h1><p><%= code ? '코드를 실행하지 않고 논리적 오류의 위치와 이유를 검토합니다.' : '풀이에서 논리적 오류가 시작된 위치와 이유를 확인합니다.' %></p></section>
 <section class="sx-panel sx-lab">
 <% if (message) { %><p class="sx-callout" role="status"><%= message %></p><% } %>
-<% if (!configured) { %><p>서버 검토가 아직 열리지 않았습니다.</p><% } else if (!currentUser) { %><a class="sx-button primary" href="/login?next=%2Flens%2Fmath%2Fqwen">로그인 후 검토</a><% } else { %>
-<form action="/lens/math/qwen" method="post" data-qwen-form>
+<% if (!configured) { %><p>서버 검토가 아직 열리지 않았습니다.</p><% } else if (!currentUser) { %><a class="sx-button primary" href="/login?next=<%= encodeURIComponent(route) %>">로그인 후 검토</a><% } else { %>
+<form action="<%= route %>" method="post" data-qwen-form>
   <input type="hidden" name="csrf" value="<%= csrfToken %>">
   <label>문제<textarea name="problem" rows="5" required maxlength="4000"><%= fields.problem || '' %></textarea></label>
-  <label>내 풀이<textarea name="answer" rows="8" required maxlength="4000"><%= fields.answer || '' %></textarea></label>
+  <label><%= code ? '내 코드' : '내 풀이' %><textarea name="answer" rows="8" required maxlength="4000"><%= fields.answer || '' %></textarea></label>
   <label class="sx-consent"><input type="checkbox" name="consent" value="cloudflare" required> 문제와 풀이를 검토를 위해 Cloudflare로 보내는 데 동의합니다. 이름과 학교 등 개인정보는 지워 주세요.</label>
   <button class="sx-button primary" type="submit">논리 오류 검토</button>
 <p role="status" data-qwen-status></p>

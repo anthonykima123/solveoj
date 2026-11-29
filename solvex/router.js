@@ -133,7 +133,7 @@ function createRouter({ store, db, baseUrl, env = process.env, providerRequest }
     render(res, 'counterexample', { problem: counterexampleProblem, fields, result });
   });
   const showQwen = (req, res, data = {}) => render(res, 'qwen-review', {
-    configured: Boolean(reviewWithQwen), csrfToken: res.locals.currentUser ? token(req) : '',
+    kind: req.params.kind, configured: Boolean(reviewWithQwen), csrfToken: res.locals.currentUser ? token(req) : '',
     fields: {}, result: null, message: '', ...data
   });
   const replyQwen = (req, res, data = {}) => {
@@ -142,19 +142,19 @@ function createRouter({ store, db, baseUrl, env = process.env, providerRequest }
     }
     return showQwen(req, res, data);
   };
-  router.get('/lens/math/qwen', privatePage, (req, res) => showQwen(req, res));
-  router.post('/lens/math/qwen', privatePage, requireLogin, csrf, guarded(async (req, res) => {
+  router.get('/lens/:kind(math|code)/qwen', privatePage, (req, res) => showQwen(req, res));
+  router.post('/lens/:kind(math|code)/qwen', privatePage, requireLogin, csrf, guarded(async (req, res) => {
     if (!reviewWithQwen) return replyQwen(req, res.status(503));
     const fields = { problem: field(req.body.problem).slice(0, 4001), answer: field(req.body.answer).slice(0, 4001) };
     if (req.body.consent !== 'cloudflare' || !fields.problem || !fields.answer || fields.problem.length + fields.answer.length > 4000) {
       return replyQwen(req, res.status(400), { fields, message: '문제와 풀이 합계 4,000자 이내로 입력하고 Cloudflare 전송에 동의해 주세요.' });
     }
-    const digest = createHmac('sha256', hashKey).update('qwen-review:' + JSON.stringify(fields)).digest('hex');
-    const reservation = await store.reserve(String(res.locals.currentUser.id), 'math-qwen', digest,
+    const digest = createHmac('sha256', hashKey).update('qwen-review:' + req.params.kind + ':' + JSON.stringify(fields)).digest('hex');
+    const reservation = await store.reserve(String(res.locals.currentUser.id), req.params.kind + '-qwen', digest,
       { daily: 8, minute: 2, running: 1 });
     if (!reservation.id) return replyQwen(req, res.status(429), { fields, message: reservation.reason === 'duplicate' ? '같은 풀이를 이미 제출했습니다. 잠시 후 다시 시도해 주세요.' : errors[reservation.reason] || errors.limit });
     try {
-      const result = await reviewWithQwen(fields);
+      const result = await reviewWithQwen({ ...fields, kind: req.params.kind });
       await store.finish(reservation.id, 'success');
       replyQwen(req, res, { fields, result });
     } catch (error) {
